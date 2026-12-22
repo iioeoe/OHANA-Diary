@@ -15,6 +15,7 @@
  --font-btn:'Dongle',sans-serif; /* 버튼·하단 탭 */
  --font-small:'Nanum Gothic',sans-serif; /* 작은 설명 글씨 */
  --fs-btn:22px; /* 버튼 글씨 크기 */
+ --holiday:#D9534F; /* 일요일·공휴일 */
  --gap:14px; --pad:18px; --round:24px;
 }
 /* ===== ✏️ 수정 구역 끝 ===== */
@@ -46,9 +47,18 @@ input,select,textarea{width:100%;border:2px solid var(--line);border-radius:12px
 .line{display:flex;gap:6px;margin-bottom:6px}
 .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 svg.chart{width:100%}
+/* 달력·병원 목록 */
+#cal{width:min(94vw,360px);padding:14px}
+.chead{display:flex;gap:6px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;margin-top:8px}
+.grid button,.chead button{background:none;color:var(--text);padding:8px 0;font:var(--fs-body) var(--font-body)}
+.chead button{background:var(--soft);padding:8px 14px}
+.grid button.red,.grid .red{color:var(--holiday)}
+.grid button.sel{background:var(--point);color:#fff}
+.hlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 </style></head><body>
 <header><h1>🐾 A Little World Of OHANA</h1><button class="ghost" id="gear">동기화 설정</button></header>
-<main><small id="msg"></small><div id="view"></div></main><nav id="nav"></nav><dialog id="dlg"></dialog>
+<main><small id="msg"></small><div id="view"></div></main><nav id="nav"></nav><dialog id="dlg"></dialog><dialog id="cal"></dialog>
 <script>
 /*LOGIC*/
 const humanAge=(birth,now)=>{if(!birth)return null;const y=(now-new Date(birth))/31557600000;if(y<0)return null;
@@ -56,6 +66,25 @@ const humanAge=(birth,now)=>{if(!birth)return null;const y=(now-new Date(birth))
 const list=(db,t)=>Object.values(db).filter(r=>r.type===t&&!r.del).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.u-a.u);
 const sum=items=>items.reduce((s,i)=>s+(+i.amt||0),0);
 const merge=(a,b)=>{const o={...a};for(const k in b)if(!o[k]||b[k].u>o[k].u)o[k]=b[k];return o};
+const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const lunarFmt=new Intl.DateTimeFormat('en-u-ca-dangi',{month:'numeric',day:'numeric'});
+const cache={};
+function holidays(y){
+ if(cache[y])return cache[y];const H={},subs=[],lun={};
+ for(let d=new Date(y,0,1,12);d.getFullYear()<=y;d.setDate(d.getDate()+1)){const p=lunarFmt.formatToParts(d),m=p.find(x=>x.type==='month').value,dd=p.find(x=>x.type==='day').value;lun[m+'/'+dd]=lun[m+'/'+dd]||new Date(d)}
+ const at=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+ const add=(d,n)=>{const k=iso(d);(H[k]=H[k]||[]).push(n)};
+ const solar=[['01-01','신정',0],['03-01','삼일절',1],['05-05','어린이날',1],['06-06','현충일',0],['08-15','광복절',1],['10-03','개천절',1],['10-09','한글날',1],['12-25','성탄절',1]];
+ if(y>=2026)solar.push(['05-01','노동절',1],['07-17','제헌절',1]);
+ const one=solar.map(([md,n,sb])=>{const d=new Date(y+'-'+md+'T12:00');add(d,n);return [d,n,sb]});
+ if(lun['4/8']){add(lun['4/8'],'부처님오신날');one.push([lun['4/8'],'부처님오신날',1])}
+ const blocks=[['설날',lun['1/1']],['추석',lun['8/15']]].filter(b=>b[1]).map(([n,d])=>{const days=[at(d,-1),d,at(d,1)];days.forEach(x=>add(x,n));return days});
+ blocks.forEach(days=>days.forEach(x=>{if(x.getDay()===0||H[iso(x)].length>1)subs.push(days[2])}));
+ one.forEach(([d,n,sb])=>{if(sb&&(d.getDay()%6===0||H[iso(d)].length>1))subs.push(d)});
+ subs.sort((a,b)=>a-b).forEach(d=>{let x=at(d,1);while(x.getDay()%6===0||H[iso(x)])x=at(x,1);add(x,'대체공휴일')});
+ ({2025:['01-27','06-03'],2026:['06-03']}[y]||[]).forEach(md=>(H[y+'-'+md]=H[y+'-'+md]||[]).push(md==='06-03'?'선거일':'임시공휴일'));
+ return cache[y]=H;
+}
 /*END*/
 const $=s=>document.querySelector(s),load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 let db=load('pet-db',{}),cfg=load('pet-cfg',{}),tab='home';
@@ -88,8 +117,8 @@ const puff=`<svg class="puff" viewBox="0 0 100 100" aria-hidden="true"><g fill="
 const row=(r,a,b,c)=>`<div class="row" data-id="${r.id}"><div>${esc(a)}<small>${esc(c)}</small></div><b>${esc(b)}</b></div>`;
 const rows={
  weight:r=>row(r,r.date,r.kg+'kg',''),
- hosp:r=>row(r,r.date,won(sum(r.items)),r.items.map(i=>i.name+' '+won(i.amt||0)).join('\n')),
- exam:r=>row(r,r.title,r.date,r.items.map(i=>`${i.name} ${i.val} ${i.unit}`).join('\n')+(r.memo?'\n'+r.memo:''))
+ hosp:r=>row(r,r.date,won(sum(r.items)),(r.hos?r.hos+'\n':'')+r.items.map(i=>i.name+' '+won(i.amt||0)).join('\n')),
+ exam:r=>row(r,r.title,r.date,(r.hos?r.hos+'\n':'')+r.items.map(i=>`${i.name} ${i.val} ${i.unit}`).join('\n')+(r.memo?'\n'+r.memo:''))
 };
 function chart(a){if(a.length<2)return '<small>체중을 두 번 이상 기록하면 그래프가 보여요.</small>';
  const p=[...a].reverse(),v=p.map(r=>+r.kg),lo=Math.min(...v),hi=Math.max(...v),t=p.map(r=>Date.parse(r.date)),span=t.at(-1)-t[0]||1;
@@ -118,18 +147,39 @@ function form(body,onSave,onDel){
  d.showModal();
 }
 function edit(type,r){
- const old=r;r=r||{};const date=field('date','날짜',r.date||today(),'date','required');
+ const old=r;r=r||{};const date=field('date','날짜',r.date||today(),'text','readonly data-cal');
  let body;
- if(type==='pet'){r=db.pet||{};body=field('name','이름',r.name)+field('breed','품종',r.breed||'포메라니안')+`<label>성별<select name="sex">${['','남아','여아','남아(중성화)','여아(중성화)'].map(o=>`<option ${o===r.sex?'selected':''}>${o}</option>`).join('')}</select></label>`+field('birth','생년월일',r.birth,'date')+field('reg','동물등록번호',r.reg,'text','inputmode="numeric"')}
+ if(type==='pet'){r=db.pet||{};body=field('name','이름',r.name)+field('breed','품종',r.breed||'포메라니안')+`<label>성별<select name="sex">${['','남아','여아','남아(중성화)','여아(중성화)'].map(o=>`<option ${o===r.sex?'selected':''}>${o}</option>`).join('')}</select></label>`+field('birth','생년월일',r.birth,'text','readonly data-cal placeholder="날짜 선택"')+field('reg','동물등록번호',r.reg,'text','inputmode="numeric"')}
  else if(type==='weight')body=date+field('kg','체중(kg)',r.kg,'number','step="0.01" min="0.1" required');
- else body=date+(type==='exam'?field('title','검사명',r.title,'text','required'):'')+`<div id="lines">${(r.items||[{}]).map(i=>line(type,i)).join('')}</div><button type="button" class="ghost" id="more">＋ 항목</button>`+(type==='exam'?`<label>메모<textarea name="memo">${esc(r.memo)}</textarea></label>`:'<p>진료비 합계 <b id="total"></b></p>');
+ else body=date+field('hos','병원',r.hos,'text','autocomplete="off" placeholder="직접 입력하거나 아래에서 선택"')+'<div class="hlist" id="hl"></div>'+(type==='exam'?field('title','검사명',r.title,'text','required'):'')+`<div id="lines">${(r.items||[{}]).map(i=>line(type,i)).join('')}</div><button type="button" class="ghost" id="more">＋ 항목</button>`+(type==='exam'?`<label>메모<textarea name="memo">${esc(r.memo)}</textarea></label>`:'<p>진료비 합계 <b id="total"></b></p>');
  const items=()=>[...document.querySelectorAll('.line')].map(l=>Object.fromEntries([...l.children].map(i=>[i.dataset.k,i.value.trim()]))).filter(i=>Object.values(i).some(v=>v));
  form(body,v=>{if(type==='hosp'||type==='exam')v.items=items();
    put({...v,type,id:type==='pet'?'pet':old?r.id:type+Date.now()+Math.random().toString(36).slice(2,6)})},
   old&&type!=='pet'?()=>put({id:r.id,type,del:true}):null);
  const total=()=>{if($('#total'))$('#total').textContent=won(sum(items()))};total();$('#dlg').oninput=total;
+ const hi=$('#dlg [name=hos]');
+ if(hi){const names=[...new Set([...list(db,'hosp'),...list(db,'exam')].map(x=>(x.hos||'').trim()).filter(Boolean))];
+  const show=q=>$('#hl').innerHTML=names.filter(n=>n.includes(q)).map(n=>`<button type="button" class="ghost" data-h="${esc(n)}">${esc(n)}</button>`).join('');
+  hi.onfocus=()=>show('');hi.oninput=()=>show(hi.value.trim());show('');
+  $('#hl').onclick=e=>{const b=e.target.closest('[data-h]');if(b){hi.value=b.dataset.h;show('')}};}
  if($('#more'))$('#more').onclick=()=>$('#lines').insertAdjacentHTML('beforeend',line(type));
 }
+/* 달력 */
+function calendar(input){
+ const c=$('#cal'),base=new Date((input.value||today())+'T12:00');let y=base.getFullYear(),m=base.getMonth();
+ const draw=()=>{const H=holidays(y),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate(),ys=[];
+  for(let i=new Date().getFullYear()+2;i>=2000;i--)ys.push(i);
+  let cells='일월화수목금토'.split('').map((w,i)=>`<b class="${i?'':'red'}">${w}</b>`).join('')+'<i></i>'.repeat(first),notes=[];
+  for(let d=1;d<=last;d++){const k=y+'-'+pad(m+1)+'-'+pad(d),h=H[k];if(h)notes.push(d+'일 '+h.join('·'));
+   cells+=`<button type="button" data-day="${k}" class="${k===input.value?'sel':(h||(first+d-1)%7===0)?'red':''}">${d}</button>`}
+  c.innerHTML=`<div class="chead"><button type="button" data-mv="-1" aria-label="이전 달">‹</button><select id="cy">${ys.map(v=>`<option ${v===y?'selected':''} value="${v}">${v}년</option>`).join('')}</select><select id="cm">${[...Array(12)].map((_,i)=>`<option value="${i}" ${i===m?'selected':''}>${i+1}월</option>`).join('')}</select><button type="button" data-mv="1" aria-label="다음 달">›</button></div><div class="grid">${cells}</div><small>${notes.join(', ')}</small><div class="acts"><button type="button" class="ghost" data-close>닫기</button></div>`;
+  $('#cy').onchange=e=>{y=+e.target.value;draw()};$('#cm').onchange=e=>{m=+e.target.value;draw()}};
+ c.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.mv){const d=new Date(y,m+ +b.dataset.mv,1);y=d.getFullYear();m=d.getMonth();draw()}
+  else{if(b.dataset.day)input.value=b.dataset.day;c.close()}};
+ draw();c.showModal();
+}
+document.addEventListener('click',e=>{if(e.target.matches('[data-cal]'))calendar(e.target)});
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-tab],[data-add],[data-id]');if(!t)return;
  if(t.dataset.tab){tab=t.dataset.tab;render()}
