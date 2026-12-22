@@ -127,7 +127,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.add)edit(t.dataset.add);
  else edit(db[t.dataset.id].type,db[t.dataset.id]);
 });
-$('#gear').onclick=()=>form('<h2>동기화 설정</h2>'+field('key','JSONBin Master Key',cfg.key,'password')+field('bin','Bin ID (첫 기기는 비워두기)',cfg.bin),v=>{cfg={key:v.key.trim(),bin:v.bin.trim()};keep();sync()});
+$('#gear').onclick=()=>form('<h2>동기화 설정</h2>'+field('key','JSONBin Master Key',cfg.key,'password')+field('bin','Bin ID',cfg.bin),v=>{cfg={key:v.key.trim(),bin:v.bin.trim()};keep();sync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-render();sync();
+render();sync();if(!cfg.key)$('#gear').click();
 </script></body></html>
