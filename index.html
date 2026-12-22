@@ -1,0 +1,133 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>우리 강아지 수첩</title>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* ===== ✏️ 여기서 색·글씨 크기·여백 수정 ===== */
+:root{
+ --bg:#EDF1F6; --card:#FFFFFF; --text:#2F2F35; --sub:#70757F;
+ --point:#56708C; --soft:#E3EAF2; --line:#DCE2EA; --blush:#F4B6C2;
+ --icon:#9A9A9A; --icon-on:#333333; --icon-size:24px;
+ --fs-title:24px; --fs-name:30px; --fs-body:16px; --fs-small:13px;
+ --gap:14px; --pad:18px; --round:24px;
+}
+/* ===== ✏️ 수정 구역 끝 ===== */
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-body)/1.5 'Gowun Dodum',sans-serif;padding:var(--pad) var(--pad) 90px}
+main,header{max-width:620px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center}
+h1,h2,.name,button{font-family:Jua,sans-serif;font-weight:400}
+h1{font-size:var(--fs-title);margin:0} h2{font-size:19px;margin:0 0 8px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:var(--round);padding:var(--pad);margin:var(--gap) 0}
+/* 화이트 포메라니안 프로필 */
+.puff{width:110px;height:110px;margin:8px auto;display:block}
+.name{font-size:var(--fs-name);text-align:center}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0}dt{color:var(--sub)}dd{margin:0;text-align:right}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);cursor:pointer}
+small{color:var(--sub);font-size:var(--fs-small);display:block;white-space:pre-line}
+button{background:var(--point);color:#fff;border:0;border-radius:99px;padding:10px 18px;font-size:var(--fs-body);cursor:pointer}
+button.ghost{background:var(--soft);color:var(--text)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:2px solid var(--line)}
+nav button{flex:1;background:none;color:var(--sub);border-radius:0;padding:10px 4px}
+.ico{display:block;margin:0 auto 2px;width:var(--icon-size);height:var(--icon-size);fill:none;stroke:var(--icon);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on .ico{stroke:var(--icon-on)}
+nav button.on{color:var(--icon-on);background:var(--soft)}
+dialog{border:0;border-radius:var(--round);background:var(--card);color:var(--text);width:min(92vw,440px);padding:var(--pad)}
+label{display:block;margin-bottom:10px;font-size:var(--fs-small);color:var(--sub)}
+input,select,textarea{width:100%;border:2px solid var(--line);border-radius:12px;padding:9px;font:inherit;background:#fff;color:var(--text);min-width:0}
+.line{display:flex;gap:6px;margin-bottom:6px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+svg.chart{width:100%}
+</style></head><body>
+<header><h1>🐾 우리 강아지 수첩</h1><button class="ghost" id="gear">동기화 설정</button></header>
+<main><small id="msg"></small><div id="view"></div></main><nav id="nav"></nav><dialog id="dlg"></dialog>
+<script>
+/*LOGIC*/
+const humanAge=(birth,now)=>{if(!birth)return null;const y=(now-new Date(birth))/31557600000;if(y<0)return null;
+ return Math.floor(y<=1?15*y+0.02:y<=2?15+9*(y-1)+0.02:24+4*(y-2)+0.02)};
+const list=(db,t)=>Object.values(db).filter(r=>r.type===t&&!r.del).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.u-a.u);
+const sum=items=>items.reduce((s,i)=>s+(+i.amt||0),0);
+const merge=(a,b)=>{const o={...a};for(const k in b)if(!o[k]||b[k].u>o[k].u)o[k]=b[k];return o};
+/*END*/
+const $=s=>document.querySelector(s),load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+let db=load('pet-db',{}),cfg=load('pet-cfg',{}),tab='home';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const won=n=>(+n).toLocaleString('ko-KR')+'원';
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const keep=()=>{try{localStorage.setItem('pet-db',JSON.stringify(db));localStorage.setItem('pet-cfg',JSON.stringify(cfg))}catch(e){$('#msg').textContent='이 브라우저에 저장할 수 없어요.'}};
+
+/* 동기화 (JSONBin) */
+let queue=Promise.resolve();
+const sync=()=>queue=queue.then(async()=>{
+ if(!cfg.key)return;const api='https://api.jsonbin.io/v3/b',h={'Content-Type':'application/json','X-Master-Key':cfg.key};
+ try{let remote={};
+  if(cfg.bin){const r=await fetch(api+'/'+cfg.bin+'/latest',{headers:h,cache:'no-store'});if(!r.ok)throw r.status;remote=(await r.json()).record.items||{}}
+  db=merge(db,remote);keep();render();
+  if(!cfg.bin||JSON.stringify(merge(remote,db))!==JSON.stringify(remote)){
+   const r=await fetch(cfg.bin?api+'/'+cfg.bin:api,{method:cfg.bin?'PUT':'POST',headers:h,body:JSON.stringify({items:db})});if(!r.ok)throw r.status;
+   if(!cfg.bin){cfg.bin=(await r.json()).metadata.id;keep()}}
+  $('#msg').textContent='동기화됨 '+new Date().toLocaleTimeString('ko-KR')
+ }catch(e){$('#msg').textContent='동기화 실패 ('+(e.message||e)+'). 키, Bin ID, 인터넷을 확인해 주세요. 기록은 이 기기에 남아 있어요.'}
+});
+const put=r=>{r.u=Date.now();db[r.id]=r;keep();render();sync()};
+
+/* 화면 */
+const icons={home:'<path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>',
+ weight:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 10a6 5 0 0110 0M12 11l2-3"/>',
+ hosp:'<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+ exam:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM8 11h8M8 15h5"/>'};
+const puff=`<svg class="puff" viewBox="0 0 100 100" aria-hidden="true"><g fill="#fff" stroke="#C5CDD8" stroke-width="3"><path d="M20 42L22 9l24 19zM80 42L78 9 54 28z"/><circle cx="50" cy="54" r="33"/><circle cx="23" cy="60" r="16"/><circle cx="77" cy="60" r="16"/><circle cx="32" cy="76" r="15"/><circle cx="68" cy="76" r="15"/><circle cx="50" cy="80" r="16"/><circle cx="33" cy="37" r="14"/><circle cx="67" cy="37" r="14"/><circle cx="50" cy="31" r="15"/></g><g fill="#fff"><circle cx="50" cy="54" r="33"/><circle cx="23" cy="60" r="16"/><circle cx="77" cy="60" r="16"/><circle cx="32" cy="76" r="15"/><circle cx="68" cy="76" r="15"/><circle cx="50" cy="80" r="16"/><circle cx="33" cy="37" r="14"/><circle cx="67" cy="37" r="14"/><circle cx="50" cy="31" r="15"/></g><path d="M25 30l1-14 10 8zM75 30l-1-14-10 8z" fill="#F4B6C2"/><g fill="#2F2F35"><circle cx="38" cy="54" r="4.5"/><circle cx="62" cy="54" r="4.5"/><ellipse cx="50" cy="64" rx="5" ry="3.8"/></g><g fill="#fff"><circle cx="39.5" cy="52.5" r="1.3"/><circle cx="63.5" cy="52.5" r="1.3"/></g><path d="M45 70q5 11 10 0z" fill="#EE8FA0"/><g fill="#F4B6C2" opacity=".7"><circle cx="29" cy="64" r="4"/><circle cx="71" cy="64" r="4"/></g></svg>`;
+const row=(r,a,b,c)=>`<div class="row" data-id="${r.id}"><div>${esc(a)}<small>${esc(c)}</small></div><b>${esc(b)}</b></div>`;
+const rows={
+ weight:r=>row(r,r.date,r.kg+'kg',''),
+ hosp:r=>row(r,r.date,won(sum(r.items)),r.items.map(i=>i.name+' '+won(i.amt||0)).join('\n')),
+ exam:r=>row(r,r.title,r.date,r.items.map(i=>`${i.name} ${i.val} ${i.unit}`).join('\n')+(r.memo?'\n'+r.memo:''))
+};
+function chart(a){if(a.length<2)return '<small>체중을 두 번 이상 기록하면 그래프가 보여요.</small>';
+ const p=[...a].reverse(),v=p.map(r=>+r.kg),lo=Math.min(...v),hi=Math.max(...v),t=p.map(r=>Date.parse(r.date)),span=t.at(-1)-t[0]||1;
+ const xy=p.map((r,i)=>[20+(t[i]-t[0])/span*260,95-(v[i]-lo)/(hi-lo||1)*70]);
+ return `<svg class="chart" viewBox="0 0 300 120"><polyline fill="none" stroke="var(--point)" stroke-width="3" points="${xy.join(' ')}"/>${xy.map((c,i)=>`<circle cx="${c[0]}" cy="${c[1]}" r="4" fill="var(--point)"/>${p.length<8||i==p.length-1?`<text x="${c[0]}" y="${c[1]-9}" font-size="10" text-anchor="middle" fill="var(--text)">${v[i]}</text>`:''}`).join('')}<text x="20" y="115" font-size="9" fill="var(--sub)">${p[0].date}</text><text x="280" y="115" font-size="9" text-anchor="end" fill="var(--sub)">${p.at(-1).date}</text></svg>`}
+const box=(title,type,a,extra='')=>`<div class="card"><h2>${title}</h2>${extra}${a.map(rows[type]).join('')||'<small>아직 기록이 없어요.</small>'}<div class="acts"><button data-add="${type}">기록 추가</button></div></div>`;
+function render(){
+ const pet=db.pet||{},w=list(db,'weight'),h=list(db,'hosp'),age=humanAge(pet.birth,new Date());
+ let html;
+ if(tab==='home')html=`<div class="card">${puff}<div class="name">${esc(pet.name||'이름을 알려주세요')}</div><dl>${[['품종',pet.breed||'포메라니안'],['성별',pet.sex],['생년월일',pet.birth],['사람나이',age===null?'':'약 '+age+'살'],['최신 체중',w[0]&&w[0].kg+'kg ('+w[0].date+')'],['동물등록번호',pet.reg]].map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1]||'-')}</dd>`).join('')}</dl><div class="acts"><button data-add="pet">정보 수정</button></div></div>`+(h[0]?`<div class="card"><h2>최근 병원 방문</h2>${rows.hosp(h[0])}</div>`:'');
+ if(tab==='weight')html=box('체중 기록','weight',w,chart(w));
+ if(tab==='hosp'){const y=today().slice(0,4);html=box('병원 기록','hosp',h,`<p>${y}년 진료비 <b>${won(h.filter(r=>r.date.startsWith(y)).reduce((s,r)=>s+sum(r.items),0))}</b></p>`)}
+ if(tab==='exam')html=box('검사 결과','exam',list(db,'exam'));
+ $('#view').innerHTML=html;
+ $('#nav').innerHTML=Object.entries({home:'홈',weight:'체중',hosp:'병원',exam:'검사'}).map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${icons[k]}</svg>${n}</button>`).join('');
+}
+
+/* 입력창 */
+const field=(n,label,v,type='text',ex='')=>`<label>${label}<input name="${n}" type="${type}" value="${esc(v)}" ${ex}></label>`;
+const line=(type,i={})=>`<div class="line">${(type==='hosp'?[['name','항목'],['amt','금액','number']]:[['name','항목'],['val','수치'],['unit','단위']]).map(([k,p,t])=>`<input data-k="${k}" placeholder="${p}" type="${t||'text'}" value="${esc(i[k])}">`).join('')}</div>`;
+function form(body,onSave,onDel){
+ const d=$('#dlg');d.innerHTML=`<form method="dialog">${body}<div class="acts">${onDel?'<button type="button" class="ghost" id="del">삭제</button>':''}<button type="button" class="ghost" id="x">닫기</button><button>저장</button></div></form>`;
+ d.querySelector('form').onsubmit=e=>onSave(Object.fromEntries(new FormData(e.target)));
+ $('#x').onclick=()=>d.close();
+ if(onDel)$('#del').onclick=()=>{if(confirm('이 기록을 삭제할까요?')){onDel();d.close()}};
+ d.showModal();
+}
+function edit(type,r){
+ const old=r;r=r||{};const date=field('date','날짜',r.date||today(),'date','required');
+ let body;
+ if(type==='pet'){r=db.pet||{};body=field('name','이름',r.name)+field('breed','품종',r.breed||'포메라니안')+`<label>성별<select name="sex">${['','남아','여아','남아(중성화)','여아(중성화)'].map(o=>`<option ${o===r.sex?'selected':''}>${o}</option>`).join('')}</select></label>`+field('birth','생년월일',r.birth,'date')+field('reg','동물등록번호',r.reg,'text','inputmode="numeric"')}
+ else if(type==='weight')body=date+field('kg','체중(kg)',r.kg,'number','step="0.01" min="0.1" required');
+ else body=date+(type==='exam'?field('title','검사명',r.title,'text','required'):'')+`<div id="lines">${(r.items||[{}]).map(i=>line(type,i)).join('')}</div><button type="button" class="ghost" id="more">＋ 항목</button>`+(type==='exam'?`<label>메모<textarea name="memo">${esc(r.memo)}</textarea></label>`:'<p>진료비 합계 <b id="total"></b></p>');
+ const items=()=>[...document.querySelectorAll('.line')].map(l=>Object.fromEntries([...l.children].map(i=>[i.dataset.k,i.value.trim()]))).filter(i=>Object.values(i).some(v=>v));
+ form(body,v=>{if(type==='hosp'||type==='exam')v.items=items();
+   put({...v,type,id:type==='pet'?'pet':old?r.id:type+Date.now()+Math.random().toString(36).slice(2,6)})},
+  old&&type!=='pet'?()=>put({id:r.id,type,del:true}):null);
+ const total=()=>{if($('#total'))$('#total').textContent=won(sum(items()))};total();$('#dlg').oninput=total;
+ if($('#more'))$('#more').onclick=()=>$('#lines').insertAdjacentHTML('beforeend',line(type));
+}
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-tab],[data-add],[data-id]');if(!t)return;
+ if(t.dataset.tab){tab=t.dataset.tab;render()}
+ else if(t.dataset.add)edit(t.dataset.add);
+ else edit(db[t.dataset.id].type,db[t.dataset.id]);
+});
+$('#gear').onclick=()=>form('<h2>동기화 설정</h2>'+field('key','JSONBin Master Key',cfg.key,'password')+field('bin','Bin ID (첫 기기는 비워두기)',cfg.bin),v=>{cfg={key:v.key.trim(),bin:v.bin.trim()};keep();sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+render();sync();
+</script></body></html>
