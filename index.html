@@ -8,15 +8,18 @@
  --point:#56708C; --soft:#E3EAF2; --line:#DCE2EA; --blush:#F4B6C2;
  --icon:#9A9A9A; --icon-on:#333333; --icon-size:24px;
  --fs-title:24px; --fs-name:30px; --fs-body:16px; --fs-small:13px;
+ --fs-h2:19px;
+ --font-title:'Jua',sans-serif; /* 제목·이름·버튼 */
+ --font-body:'Gowun Dodum',sans-serif; /* 본문 */
  --gap:14px; --pad:18px; --round:24px;
 }
 /* ===== ✏️ 수정 구역 끝 ===== */
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-body)/1.5 'Gowun Dodum',sans-serif;padding:var(--pad) var(--pad) 90px}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--fs-body)/1.5 var(--font-body);padding:var(--pad) var(--pad) 90px}
 main,header{max-width:620px;margin:0 auto}
 header{display:flex;justify-content:space-between;align-items:center}
-h1,h2,.name,button{font-family:Jua,sans-serif;font-weight:400}
-h1{font-size:var(--fs-title);margin:0} h2{font-size:19px;margin:0 0 8px}
+h1,h2,.name,button{font-family:var(--font-title);font-weight:400}
+h1{font-size:var(--fs-title);margin:0} h2{font-size:var(--fs-h2);margin:0 0 8px}
 .card{background:var(--card);border:2px solid var(--line);border-radius:var(--round);padding:var(--pad);margin:var(--gap) 0}
 /* 화이트 포메라니안 프로필 */
 .puff{width:110px;height:110px;margin:8px auto;display:block}
