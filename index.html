@@ -16,6 +16,7 @@
  --font-small:'Nanum Gothic',sans-serif; /* 작은 설명 글씨 */
  --fs-btn:22px; /* 버튼 글씨 크기 */
  --holiday:#D9534F; /* 일요일·공휴일 */
+ --fs-ko:13px; --ko-color:#44505F; /* 검사 항목 한글 */
  --gap:14px; --pad:18px; --round:24px;
 }
 /* ===== ✏️ 수정 구역 끝 ===== */
@@ -59,6 +60,11 @@ svg.chart{width:100%}
 .xr{display:grid;grid-template-columns:1fr 45%;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--line)}
 input.hi{color:var(--holiday);border-color:var(--holiday)} input.lo{color:#2F6FD0;border-color:#2F6FD0}
 dialog{max-height:90vh}
+small.ko{font-size:var(--fs-ko);color:var(--ko-color)}
+.scroll{overflow-x:auto} table{border-collapse:collapse;width:100%}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}
+th:first-child{position:sticky;left:0;background:var(--card);text-align:left;white-space:normal;min-width:130px;max-width:150px}
+td.hi{color:var(--holiday)} td.lo{color:#2F6FD0}
 </style></head><body>
 <header><h1>🐾 A Little World Of OHANA</h1><button class="ghost" id="gear">동기화 설정</button></header>
 <main><small id="msg"></small><div id="view"></div></main><nav id="nav"></nav><dialog id="dlg"></dialog><dialog id="cal"></dialog>
@@ -90,6 +96,9 @@ function holidays(y){
 }
 const flag=i=>{const v=parseFloat(String(i.val).replace(/,/g,''));if(isNaN(v))return '';
  if(i.hi&&v>+i.hi)return 'hi';if(i.lo&&v<+i.lo)return 'lo';return ''};
+const when=r=>r.date+' '+(r.time||'99:99');
+function compareData(recs,cat){const cols=[...recs].sort((a,b)=>when(a).localeCompare(when(b))),rows=new Map();
+ cols.forEach((r,n)=>r.items.forEach(i=>{if((i.g||'기타')!==cat)return;if(!rows.has(i.name))rows.set(i.name,[]);rows.get(i.name)[n]=i}));return{cols,rows}}
 /*END*/
 const $=s=>document.querySelector(s),load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 let db=load('pet-db',{}),cfg=load('pet-cfg',{}),tab='home';
@@ -123,7 +132,7 @@ const row=(r,a,b,c)=>`<div class="row" data-id="${r.id}"><div>${esc(a)}<small>${
 const rows={
  weight:r=>row(r,r.date,r.kg+'kg',''),
  hosp:r=>row(r,r.date,won(sum(r.items)),(r.hos?r.hos+'\n':'')+r.items.map(i=>i.name+' '+won(i.amt||0)).join('\n')),
- exam:r=>{const bad=r.items.filter(flag);return row(r,r.title,r.date,[r.hos,`${r.items.length}개 항목 · 범위 벗어남 ${bad.length}개`,...bad.map(i=>(flag(i)==='hi'?'▲ ':'▼ ')+i.name+' '+i.val),r.memo].filter(Boolean).join('\n'))}
+ exam:r=>{const bad=r.items.filter(flag);return row(r,r.title,r.date+(r.time?' '+r.time:''),[r.hos,`${r.items.length}개 항목 · 범위 벗어남 ${bad.length}개`,...bad.map(i=>(flag(i)==='hi'?'▲ ':'▼ ')+i.name+' '+i.val),r.memo].filter(Boolean).join('\n'))}
 };
 function chart(a){if(a.length<2)return '<small>체중을 두 번 이상 기록하면 그래프가 보여요.</small>';
  const p=[...a].reverse(),v=p.map(r=>+r.kg),lo=Math.min(...v),hi=Math.max(...v),t=p.map(r=>Date.parse(r.date)),span=t.at(-1)-t[0]||1;
@@ -136,8 +145,9 @@ function render(){
  if(tab==='home')html=`<div class="card">${puff}<div class="name">${esc(pet.name||'이름을 알려주세요')}</div><dl>${[['품종',pet.breed||'포메라니안'],['성별',pet.sex],['생년월일',pet.birth],['사람나이',age===null?'':'약 '+age+'살'],['최신 체중',w[0]&&w[0].kg+'kg ('+w[0].date+')'],['동물등록번호',pet.reg]].map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1]||'-')}</dd>`).join('')}</dl><div class="acts"><button data-add="pet">정보 수정</button></div></div>`+(h[0]?`<div class="card"><h2>최근 병원 방문</h2>${rows.hosp(h[0])}</div>`:'');
  if(tab==='weight')html=box('체중 기록','weight',w,chart(w));
  if(tab==='hosp'){const y=today().slice(0,4);html=box('병원 기록','hosp',h,`<p>${y}년 진료비 <b>${won(h.filter(r=>r.date.startsWith(y)).reduce((s,r)=>s+sum(r.items),0))}</b></p>`)}
- if(tab==='exam')html=box('검사 결과','exam',list(db,'exam'),'<div class="acts"><button class="ghost" id="tm">검사 양식 관리</button><button class="ghost" id="im">결과 파일 가져오기</button></div>');
- $('#view').innerHTML=html;
+ if(tab==='exam')html=box('검사 결과','exam',list(db,'exam').sort((a,b)=>b.date.localeCompare(a.date)||(b.time||'').localeCompare(a.time||'')),'<div class="acts"><button class="ghost" id="tm">검사 양식 관리</button><button class="ghost" id="im">결과 파일 가져오기</button></div>');
+ if(tab==='exam')html=`<div class="acts">${[['list','기록'],['cmp','비교표']].map(([k,n])=>`<button data-ev="${k}" class="${examView===k?'':'ghost'}">${n}</button>`).join('')}</div>`+(examView==='cmp'?compare():html);
+ $('#view').innerHTML=html;const sc=$('.scroll');if(sc)sc.scrollLeft=sc.scrollWidth;
  $('#nav').innerHTML=Object.entries({home:'홈',weight:'체중',hosp:'병원',exam:'검사'}).map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${icons[k]}</svg>${n}</button>`).join('');
 }
 
@@ -173,6 +183,20 @@ function edit(type,r){
  hospInit();
  if($('#more'))$('#more').onclick=()=>$('#lines').insertAdjacentHTML('beforeend',line(type));
 }
+/* 비교표 */
+const KO={"RBC": "적혈구", "Hematocrit": "적혈구 용적률", "Hemoglobin": "혈색소", "MCV": "평균 적혈구 용적", "MCH": "평균 적혈구 혈색소량", "MCHC": "평균 적혈구 혈색소 농도", "RDW": "적혈구 크기 분포", "% Reticulocytes": "망상적혈구 비율", "Reticulocytes": "망상적혈구 수", "Reticulocyte Hemoglobin": "망상적혈구 혈색소", "WBC": "백혈구", "% Neutrophils": "호중구 비율", "% Lymphocytes": "림프구 비율", "% Monocytes": "단핵구 비율", "% Eosinophils": "호산구 비율", "% Basophils": "호염기구 비율", "Neutrophils": "호중구 수", "Lymphocytes": "림프구 수", "Monocytes": "단핵구 수", "Eosinophils": "호산구 수", "Basophils": "호염기구 수", "Platelets": "혈소판", "PDW": "혈소판 크기 분포", "MPV": "평균 혈소판 용적", "Plateletcrit": "혈소판 용적률", "Glucose": "포도당(당)", "IDEXX SDMA": "신장 기능 지표", "Creatinine": "크레아티닌", "BUN": "혈중요소질소", "BUN:Creatinine Ratio": "요소질소·크레아티닌 비", "Phosphorus": "인", "Calcium": "칼슘", "Sodium": "나트륨", "Potassium": "칼륨", "Na:K Ratio": "나트륨·칼륨 비", "Chloride": "염소", "Total Protein": "총단백", "Albumin": "알부민", "Globulin": "글로불린", "Albumin:Globulin Ratio": "알부민·글로불린 비", "ALT": "간 효소(ALT)", "AST": "간·근육 효소(AST)", "ALP": "알칼리성 인산분해효소", "GGT": "담도 효소", "Bilirubin - Total": "총빌리루빈", "Cholesterol": "콜레스테롤", "Amylase": "아밀라아제", "Lipase": "리파아제", "Hemolysis Index": "용혈 지수", "Lipemia Index": "지방혈 지수", "Spec cPL": "췌장 특이 리파아제", "IDEXX proBNP": "심장 부담 지표", "Collection Method": "소변 채취 방법", "Color": "색", "Clarity": "혼탁도", "Specific Gravity": "요비중", "pH": "산도", "Urine Protein": "요단백", "Ketones": "케톤", "Blood / Hemoglobin": "혈액·혈색소", "Bilirubin": "빌리루빈", "Urobilinogen": "우로빌리노겐", "White Blood Cells": "백혈구", "Red Blood Cells": "적혈구", "Bacteria": "세균", "Epithelial Cells": "상피세포", "Mucus": "점액", "Casts": "원주", "Crystals": "결정", "Additional Crystals": "추가 결정", "Total T4": "갑상선 호르몬", "Urine Cortisol": "요 코르티솔", "Urine Creatinine": "요 크레아티닌", "Urine Cortisol:Creatinine Ratio": "요 코르티솔·크레아티닌 비"};
+const koTag=n=>KO[n]?`<small class="ko">${esc(KO[n])}</small>`:'';
+let examView='list',cmpCat='';
+function compare(){
+ const recs=list(db,'exam'),cats=[...new Set(recs.flatMap(r=>r.items.map(i=>i.g||'기타')))];
+ if(!recs.length||!cats.length)return '<div class="card"><small>비교할 검사 기록이 없어요.</small></div>';
+ if(!cats.includes(cmpCat))cmpCat=cats[0];
+ const {cols,rows}=compareData(recs,cmpCat),used=cols.map((r,n)=>n).filter(n=>[...rows.values()].some(v=>v[n]));
+ return `<div class="card"><label>분류<select id="cat">${cats.map(c=>`<option ${c===cmpCat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><div class="scroll"><table><tr><th>항목</th>${used.map(n=>`<th>${esc(cols[n].date.slice(2).replaceAll('-','.'))}<small>${esc(cols[n].time||'')}</small></th>`).join('')}</tr>${[...rows].map(([name,v])=>`<tr><th>${esc(name)}${koTag(name)}</th>${used.map(n=>{const i=v[n];if(!i)return '<td>-</td>';const f=flag(i);return `<td class="${f}">${esc(i.val)}${f==='hi'?'▲':f==='lo'?'▼':''}</td>`}).join('')}</tr>`).join('')}</table></div><small>▲▼는 각 검사 당시의 정상수치 기준이에요.</small></div>`;
+}
+$('#view').addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b){examView=b.dataset.ev;render()}});
+$('#view').addEventListener('change',e=>{if(e.target.id==='cat'){cmpCat=e.target.value;render()}});
+
 /* 검사 양식 */
 const BASE={"혈액학": "RBC|5.65|8.87|M/µL;Hematocrit|37.3|61.7|%;Hemoglobin|13.1|20.5|g/dL;MCV|62|74|fL;MCH|21.2|25.9|pg;MCHC|32.0|37.9|g/dL;RDW|13.6|21.7|%;% Reticulocytes|||%;Reticulocytes|10|110|K/µL;Reticulocyte Hemoglobin|22.3|29.6|pg;WBC|5.1|16.8|K/µL;% Neutrophils|||%;% Lymphocytes|||%;% Monocytes|||%;% Eosinophils|||%;% Basophils|||%;Neutrophils|2.95|11.64|K/µL;Lymphocytes|1.05|5.1|K/µL;Monocytes|0.16|1.12|K/µL;Eosinophils|0.06|1.23|K/µL;Basophils|0|0.1|K/µL;Platelets|148|484|K/µL;PDW|9.1|19.4|fL;MPV|8.7|13.2|fL;Plateletcrit|0.14|0.46|%", "임상화학": "Glucose|63|114|mg/dL;IDEXX SDMA|0|14|µg/dL;Creatinine|0.5|1.5|mg/dL;BUN|9|31|mg/dL;BUN:Creatinine Ratio|||;Phosphorus|2.5|6.1|mg/dL;Calcium|8.4|11.8|mg/dL;Sodium|142|152|mmol/L;Potassium|4.0|5.4|mmol/L;Na:K Ratio|28|37|;Chloride|108|119|mmol/L;Total Protein|5.5|7.5|g/dL;Albumin|2.7|3.9|g/dL;Globulin|2.4|4.0|g/dL;Albumin:Globulin Ratio|0.7|1.5|;ALT|18|121|U/L;AST|16|55|U/L;ALP|5|160|U/L;GGT|0|13|U/L;Bilirubin - Total|0.0|0.3|mg/dL;Cholesterol|131|345|mg/dL;Amylase|337|1469|U/L;Lipase|0|250|U/L;Hemolysis Index|||;Lipemia Index|||;Spec cPL|0|200|µg/L;IDEXX proBNP|0|900|pmol/L", "요분석": "Collection Method|||;Color|||;Clarity|||;Specific Gravity|1.030|1.098|;pH|6.0|7.5|;Urine Protein|||;Glucose|||;Ketones|||;Blood / Hemoglobin|||;Bilirubin|||;Urobilinogen|||;White Blood Cells|||HPF;Red Blood Cells|||HPF;Bacteria|||;Epithelial Cells|||;Mucus|||;Casts|||;Crystals|||;Additional Crystals|||", "내분비학": "Total T4|1.0|4.0|µg/dL;Urine Cortisol|||µg/dL;Urine Creatinine|||mg/dL;Urine Cortisol:Creatinine Ratio|||"};
 const templates=()=>{const o={};for(const n in BASE)o['tpl-'+n]={id:'tpl-'+n,title:n,items:BASE[n].split(';').map(x=>{const [name,lo,hi,unit]=x.split('|');return{name,lo,hi,unit}})};
@@ -185,8 +209,8 @@ function editExam(r){
  const first=r?r.title:names[0],vals={};let cur=[];(r?r.items:[]).forEach(i=>vals[key(i)]=i.val);
  const draw=n=>{cur=fill(n);
   if(r&&n===r.title){const have=new Set(cur.map(key));cur=cur.map(i=>r.items.find(o=>key(o)===key(i))||i).concat(r.items.filter(o=>!have.has(key(o))))}
-  let g='';$('#xs').innerHTML=cur.map((i,k)=>(i.g&&i.g!==g?`<h2>${esc(g=i.g)}</h2>`:'')+`<div class="xr"><div>${esc(i.name)}<small>${esc(ref(i))}</small></div><input data-x="${k}" class="${flag({...i,val:vals[key(i)]||''})}" value="${esc(vals[key(i)])}" placeholder="결과값"></div>`).join('')};
- form(field('date','검사일자',r?r.date:today(),'text','readonly data-cal')+field('hos','병원',r&&r.hos,'text','autocomplete="off" placeholder="직접 입력하거나 아래에서 선택"')+'<div class="hlist" id="hl"></div>'+`<label>검사명<select name="title">${names.map(n=>`<option ${n===first?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div id="xs"></div><label>메모<textarea name="memo">${esc(r&&r.memo)}</textarea></label>`,
+  let g='';$('#xs').innerHTML=cur.map((i,k)=>(i.g&&i.g!==g?`<h2>${esc(g=i.g)}</h2>`:'')+`<div class="xr"><div>${esc(i.name)}${koTag(i.name)}<small>${esc(ref(i))}</small></div><input data-x="${k}" class="${flag({...i,val:vals[key(i)]||''})}" value="${esc(vals[key(i)])}" placeholder="결과값"></div>`).join('')};
+ form(field('date','검사일자',r?r.date:today(),'text','readonly data-cal')+field('time','검사시간 (선택)',r&&r.time,'time')+field('hos','병원',r&&r.hos,'text','autocomplete="off" placeholder="직접 입력하거나 아래에서 선택"')+'<div class="hlist" id="hl"></div>'+`<label>검사명<select name="title">${names.map(n=>`<option ${n===first?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div id="xs"></div><label>메모<textarea name="memo">${esc(r&&r.memo)}</textarea></label>`,
   v=>{const items=cur.map(i=>Object.fromEntries(Object.entries({...i,val:(vals[key(i)]||'').trim()}).filter(e=>e[1]))).filter(i=>i.val);
    put({...v,items,type:'exam',id:r?r.id:'exam'+Date.now()})},r?()=>put({id:r.id,type:'exam',del:true}):null);
  draw(first);hospInit();
