@@ -65,6 +65,9 @@ small.ko{font-size:var(--fs-ko);color:var(--ko-color)}
 th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-weight:400}
 th:first-child{position:sticky;left:0;background:var(--card);text-align:left;white-space:normal;min-width:130px;max-width:150px}
 td.hi{color:var(--holiday)} td.lo{color:#2F6FD0}
+#dlg{padding-top:0}
+.top{position:sticky;top:0;z-index:2;background:var(--card);display:flex;justify-content:flex-end;padding:10px 0;margin-bottom:6px}
+tr.grp th,tr.grp td{background:var(--soft)}
 </style></head><body>
 <header><h1>🐾 A Little World Of OHANA</h1><button class="ghost" id="gear">동기화 설정</button></header>
 <main><small id="msg"></small><div id="view"></div></main><nav id="nav"></nav><dialog id="dlg"></dialog><dialog id="cal"></dialog>
@@ -97,8 +100,10 @@ function holidays(y){
 const flag=i=>{const v=parseFloat(String(i.val).replace(/,/g,''));if(isNaN(v))return '';
  if(i.hi&&v>+i.hi)return 'hi';if(i.lo&&v<+i.lo)return 'lo';return ''};
 const when=r=>r.date+' '+(r.time||'99:99');
-function compareData(recs,cat){const cols=[...recs].sort((a,b)=>when(a).localeCompare(when(b))),rows=new Map();
- cols.forEach((r,n)=>r.items.forEach(i=>{if((i.g||'기타')!==cat)return;if(!rows.has(i.name))rows.set(i.name,[]);rows.get(i.name)[n]=i}));return{cols,rows}}
+function compareData(recs,cat,order=[]){const cols=[...recs].sort((a,b)=>b.date.localeCompare(a.date)||(b.time||'').localeCompare(a.time||'')),map=new Map();
+ cols.forEach((r,n)=>r.items.forEach(i=>{const g=i.g||'기타';if(cat!=='전체'&&g!==cat)return;const k=g+'|'+i.name;if(!map.has(k))map.set(k,{g,name:i.name,v:[]});map.get(k).v[n]=i}));
+ const pos=x=>{const p=order.indexOf(x.g+'|'+x.name);return p<0?order.length:p};
+ return{cols,rows:[...map.values()].sort((a,b)=>pos(a)-pos(b))}}
 /*END*/
 const $=s=>document.querySelector(s),load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 let db=load('pet-db',{}),cfg=load('pet-cfg',{}),tab='home';
@@ -147,7 +152,7 @@ function render(){
  if(tab==='hosp'){const y=today().slice(0,4);html=box('병원 기록','hosp',h,`<p>${y}년 진료비 <b>${won(h.filter(r=>r.date.startsWith(y)).reduce((s,r)=>s+sum(r.items),0))}</b></p>`)}
  if(tab==='exam')html=box('검사 결과','exam',list(db,'exam').sort((a,b)=>b.date.localeCompare(a.date)||(b.time||'').localeCompare(a.time||'')),'<div class="acts"><button class="ghost" id="tm">검사 양식 관리</button><button class="ghost" id="im">결과 파일 가져오기</button></div>');
  if(tab==='exam')html=`<div class="acts">${[['list','기록'],['cmp','비교표']].map(([k,n])=>`<button data-ev="${k}" class="${examView===k?'':'ghost'}">${n}</button>`).join('')}</div>`+(examView==='cmp'?compare():html);
- $('#view').innerHTML=html;const sc=$('.scroll');if(sc)sc.scrollLeft=sc.scrollWidth;
+ $('#view').innerHTML=html;
  $('#nav').innerHTML=Object.entries({home:'홈',weight:'체중',hosp:'병원',exam:'검사'}).map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${icons[k]}</svg>${n}</button>`).join('');
 }
 
@@ -155,11 +160,11 @@ function render(){
 const field=(n,label,v,type='text',ex='')=>`<label>${label}<input name="${n}" type="${type}" value="${esc(v)}" ${ex}></label>`;
 const line=(type,i={})=>`<div class="line">${(type==='hosp'?[['name','항목'],['amt','금액','number']]:[['name','항목'],['val','수치'],['unit','단위']]).map(([k,p,t])=>`<input data-k="${k}" placeholder="${p}" type="${t||'text'}" value="${esc(i[k])}">`).join('')}</div>`;
 function form(body,onSave,onDel){
- const d=$('#dlg');d.innerHTML=`<form method="dialog">${body}<div class="acts">${onDel?'<button type="button" class="ghost" id="del">삭제</button>':''}<button type="button" class="ghost" id="x">닫기</button><button>저장</button></div></form>`;
+ const d=$('#dlg');d.innerHTML=`<form method="dialog"><div class="top"><button type="button" class="ghost" id="xt">✕ 닫기</button></div>${body}<div class="acts">${onDel?'<button type="button" class="ghost" id="del">삭제</button>':''}<button type="button" class="ghost" id="x">닫기</button><button>저장</button></div></form>`;
  d.querySelector('form').onsubmit=e=>onSave(Object.fromEntries(new FormData(e.target)));
- $('#x').onclick=()=>d.close();
+ $('#x').onclick=$('#xt').onclick=()=>d.close();
  if(onDel)$('#del').onclick=()=>{if(confirm('이 기록을 삭제할까요?')){onDel();d.close()}};
- d.showModal();
+ d.showModal();d.scrollTop=0;
 }
 function hospInit(){
  const hi=$('#dlg [name=hos]');
@@ -188,11 +193,18 @@ const KO={"RBC": "적혈구", "Hematocrit": "적혈구 용적률", "Hemoglobin":
 const koTag=n=>KO[n]?`<small class="ko">${esc(KO[n])}</small>`:'';
 let examView='list',cmpCat='';
 function compare(){
- const recs=list(db,'exam'),cats=[...new Set(recs.flatMap(r=>r.items.map(i=>i.g||'기타')))];
- if(!recs.length||!cats.length)return '<div class="card"><small>비교할 검사 기록이 없어요.</small></div>';
- if(!cats.includes(cmpCat))cmpCat=cats[0];
- const {cols,rows}=compareData(recs,cmpCat),used=cols.map((r,n)=>n).filter(n=>[...rows.values()].some(v=>v[n]));
- return `<div class="card"><label>분류<select id="cat">${cats.map(c=>`<option ${c===cmpCat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><div class="scroll"><table><tr><th>항목</th>${used.map(n=>`<th>${esc(cols[n].date.slice(2).replaceAll('-','.'))}<small>${esc(cols[n].time||'')}</small></th>`).join('')}</tr>${[...rows].map(([name,v])=>`<tr><th>${esc(name)}${koTag(name)}</th>${used.map(n=>{const i=v[n];if(!i)return '<td>-</td>';const f=flag(i);return `<td class="${f}">${esc(i.val)}${f==='hi'?'▲':f==='lo'?'▼':''}</td>`}).join('')}</tr>`).join('')}</table></div><small>▲▼는 각 검사 당시의 정상수치 기준이에요.</small></div>`;
+ const recs=list(db,'exam'),t=templates(),order=t.flatMap(x=>x.items.map(i=>x.title+'|'+i.name));
+ const all=compareData(recs,'전체',order).rows,cats=['전체',...new Set(all.map(x=>x.g))];
+ if(!all.length)return '<div class="card"><small>비교할 검사 기록이 없어요.</small></div>';
+ if(!cats.includes(cmpCat))cmpCat='전체';
+ const {cols,rows}=compareData(recs,cmpCat,order),used=cols.map((r,n)=>n).filter(n=>rows.some(x=>x.v[n]));
+ let g='';
+ const body=rows.map(x=>{
+  const head=cmpCat==='전체'&&x.g!==g?`<tr class="grp"><th>${esc(g=x.g)}</th><td colspan="${used.length}"></td></tr>`:'';
+  const base=ref(x.v[used.find(n=>x.v[n])]).trim();
+  return head+`<tr><th>${esc(x.name)}${koTag(x.name)}<small>${esc(base)}</small></th>${used.map(n=>{const i=x.v[n];if(!i)return '<td>-</td>';const f=flag(i),r=ref(i).trim();
+   return `<td class="${f}">${esc(i.val)}${f==='hi'?'▲':f==='lo'?'▼':''}${r!==base?`<small>${esc(r)}</small>`:''}</td>`}).join('')}</tr>`}).join('');
+ return `<div class="card"><label>분류<select id="cat">${cats.map(c=>`<option ${c===cmpCat?'selected':''}>${esc(c)}</option>`).join('')}</select></label><div class="scroll"><table><tr><th>항목 · 정상수치</th>${used.map(n=>`<th>${esc(cols[n].date.slice(2).replaceAll('-','.'))}<small>${esc(cols[n].time||'')}</small></th>`).join('')}</tr>${body}</table></div><small>▲▼는 각 검사 당시의 정상수치 기준이에요.</small></div>`;
 }
 $('#view').addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b){examView=b.dataset.ev;render()}});
 $('#view').addEventListener('change',e=>{if(e.target.id==='cat'){cmpCat=e.target.value;render()}});
