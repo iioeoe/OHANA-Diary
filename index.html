@@ -186,7 +186,7 @@ function editExam(r){
  const draw=n=>{cur=fill(n);
   if(r&&n===r.title){const have=new Set(cur.map(key));cur=cur.map(i=>r.items.find(o=>key(o)===key(i))||i).concat(r.items.filter(o=>!have.has(key(o))))}
   let g='';$('#xs').innerHTML=cur.map((i,k)=>(i.g&&i.g!==g?`<h2>${esc(g=i.g)}</h2>`:'')+`<div class="xr"><div>${esc(i.name)}<small>${esc(ref(i))}</small></div><input data-x="${k}" class="${flag({...i,val:vals[key(i)]||''})}" value="${esc(vals[key(i)])}" placeholder="결과값"></div>`).join('')};
- form(field('date','날짜',r?r.date:today(),'text','readonly data-cal')+field('hos','병원',r&&r.hos,'text','autocomplete="off" placeholder="직접 입력하거나 아래에서 선택"')+'<div class="hlist" id="hl"></div>'+`<label>검사명<select name="title">${names.map(n=>`<option ${n===first?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div id="xs"></div><label>메모<textarea name="memo">${esc(r&&r.memo)}</textarea></label>`,
+ form(field('date','검사일자',r?r.date:today(),'text','readonly data-cal')+field('hos','병원',r&&r.hos,'text','autocomplete="off" placeholder="직접 입력하거나 아래에서 선택"')+'<div class="hlist" id="hl"></div>'+`<label>검사명<select name="title">${names.map(n=>`<option ${n===first?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div id="xs"></div><label>메모<textarea name="memo">${esc(r&&r.memo)}</textarea></label>`,
   v=>{const items=cur.map(i=>Object.fromEntries(Object.entries({...i,val:(vals[key(i)]||'').trim()}).filter(e=>e[1]))).filter(i=>i.val);
    put({...v,items,type:'exam',id:r?r.id:'exam'+Date.now()})},r?()=>put({id:r.id,type:'exam',del:true}):null);
  draw(first);hospInit();
