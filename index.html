@@ -56,6 +56,9 @@ svg.chart{width:100%}
 .grid button.red,.grid .red{color:var(--holiday)}
 .grid button.sel{background:var(--point);color:#fff}
 .hlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.xr{display:grid;grid-template-columns:1fr 45%;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed var(--line)}
+input.hi{color:var(--holiday);border-color:var(--holiday)} input.lo{color:#2F6FD0;border-color:#2F6FD0}
+dialog{max-height:90vh}
 </style></head><body>
 <header><h1>🐾 A Little World Of OHANA</h1><button class="ghost" id="gear">동기화 설정</button></header>
 <main><small id="msg"></small><div id="view"></div></main><nav id="nav"></nav><dialog id="dlg"></dialog><dialog id="cal"></dialog>
@@ -85,6 +88,8 @@ function holidays(y){
  ({2025:['01-27','06-03'],2026:['06-03']}[y]||[]).forEach(md=>(H[y+'-'+md]=H[y+'-'+md]||[]).push(md==='06-03'?'선거일':'임시공휴일'));
  return cache[y]=H;
 }
+const flag=i=>{const v=parseFloat(String(i.val).replace(/,/g,''));if(isNaN(v))return '';
+ if(i.hi&&v>+i.hi)return 'hi';if(i.lo&&v<+i.lo)return 'lo';return ''};
 /*END*/
 const $=s=>document.querySelector(s),load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 let db=load('pet-db',{}),cfg=load('pet-cfg',{}),tab='home';
@@ -118,7 +123,7 @@ const row=(r,a,b,c)=>`<div class="row" data-id="${r.id}"><div>${esc(a)}<small>${
 const rows={
  weight:r=>row(r,r.date,r.kg+'kg',''),
  hosp:r=>row(r,r.date,won(sum(r.items)),(r.hos?r.hos+'\n':'')+r.items.map(i=>i.name+' '+won(i.amt||0)).join('\n')),
- exam:r=>row(r,r.title,r.date,(r.hos?r.hos+'\n':'')+r.items.map(i=>`${i.name} ${i.val} ${i.unit}`).join('\n')+(r.memo?'\n'+r.memo:''))
+ exam:r=>{const bad=r.items.filter(flag);return row(r,r.title,r.date,[r.hos,`${r.items.length}개 항목 · 범위 벗어남 ${bad.length}개`,...bad.map(i=>(flag(i)==='hi'?'▲ ':'▼ ')+i.name+' '+i.val),r.memo].filter(Boolean).join('\n'))}
 };
 function chart(a){if(a.length<2)return '<small>체중을 두 번 이상 기록하면 그래프가 보여요.</small>';
  const p=[...a].reverse(),v=p.map(r=>+r.kg),lo=Math.min(...v),hi=Math.max(...v),t=p.map(r=>Date.parse(r.date)),span=t.at(-1)-t[0]||1;
@@ -131,7 +136,7 @@ function render(){
  if(tab==='home')html=`<div class="card">${puff}<div class="name">${esc(pet.name||'이름을 알려주세요')}</div><dl>${[['품종',pet.breed||'포메라니안'],['성별',pet.sex],['생년월일',pet.birth],['사람나이',age===null?'':'약 '+age+'살'],['최신 체중',w[0]&&w[0].kg+'kg ('+w[0].date+')'],['동물등록번호',pet.reg]].map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1]||'-')}</dd>`).join('')}</dl><div class="acts"><button data-add="pet">정보 수정</button></div></div>`+(h[0]?`<div class="card"><h2>최근 병원 방문</h2>${rows.hosp(h[0])}</div>`:'');
  if(tab==='weight')html=box('체중 기록','weight',w,chart(w));
  if(tab==='hosp'){const y=today().slice(0,4);html=box('병원 기록','hosp',h,`<p>${y}년 진료비 <b>${won(h.filter(r=>r.date.startsWith(y)).reduce((s,r)=>s+sum(r.items),0))}</b></p>`)}
- if(tab==='exam')html=box('검사 결과','exam',list(db,'exam'));
+ if(tab==='exam')html=box('검사 결과','exam',list(db,'exam'),'<div class="acts"><button class="ghost" id="tm">검사 양식 관리</button><button class="ghost" id="im">결과 파일 가져오기</button></div>');
  $('#view').innerHTML=html;
  $('#nav').innerHTML=Object.entries({home:'홈',weight:'체중',hosp:'병원',exam:'검사'}).map(([k,n])=>`<button data-tab="${k}" class="${k===tab?'on':''}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${icons[k]}</svg>${n}</button>`).join('');
 }
@@ -146,7 +151,15 @@ function form(body,onSave,onDel){
  if(onDel)$('#del').onclick=()=>{if(confirm('이 기록을 삭제할까요?')){onDel();d.close()}};
  d.showModal();
 }
+function hospInit(){
+ const hi=$('#dlg [name=hos]');
+ if(hi){const names=[...new Set([...list(db,'hosp'),...list(db,'exam')].map(x=>(x.hos||'').trim()).filter(Boolean))];
+  const show=q=>$('#hl').innerHTML=names.filter(n=>n.includes(q)).map(n=>`<button type="button" class="ghost" data-h="${esc(n)}">${esc(n)}</button>`).join('');
+  hi.onfocus=()=>show('');hi.oninput=()=>show(hi.value.trim());show('');
+  $('#hl').onclick=e=>{const b=e.target.closest('[data-h]');if(b){hi.value=b.dataset.h;show('')}};}
+ }
 function edit(type,r){
+ if(type==='exam')return editExam(r);
  const old=r;r=r||{};const date=field('date','날짜',r.date||today(),'text','readonly data-cal');
  let body;
  if(type==='pet'){r=db.pet||{};body=field('name','이름',r.name)+field('breed','품종',r.breed||'포메라니안')+`<label>성별<select name="sex">${['','남아','여아','남아(중성화)','여아(중성화)'].map(o=>`<option ${o===r.sex?'selected':''}>${o}</option>`).join('')}</select></label>`+field('birth','생년월일',r.birth,'text','readonly data-cal placeholder="날짜 선택"')+field('reg','동물등록번호',r.reg,'text','inputmode="numeric"')}
@@ -157,13 +170,43 @@ function edit(type,r){
    put({...v,type,id:type==='pet'?'pet':old?r.id:type+Date.now()+Math.random().toString(36).slice(2,6)})},
   old&&type!=='pet'?()=>put({id:r.id,type,del:true}):null);
  const total=()=>{if($('#total'))$('#total').textContent=won(sum(items()))};total();$('#dlg').oninput=total;
- const hi=$('#dlg [name=hos]');
- if(hi){const names=[...new Set([...list(db,'hosp'),...list(db,'exam')].map(x=>(x.hos||'').trim()).filter(Boolean))];
-  const show=q=>$('#hl').innerHTML=names.filter(n=>n.includes(q)).map(n=>`<button type="button" class="ghost" data-h="${esc(n)}">${esc(n)}</button>`).join('');
-  hi.onfocus=()=>show('');hi.oninput=()=>show(hi.value.trim());show('');
-  $('#hl').onclick=e=>{const b=e.target.closest('[data-h]');if(b){hi.value=b.dataset.h;show('')}};}
+ hospInit();
  if($('#more'))$('#more').onclick=()=>$('#lines').insertAdjacentHTML('beforeend',line(type));
 }
+/* 검사 양식 */
+const BASE={"혈액학": "RBC|5.65|8.87|M/µL;Hematocrit|37.3|61.7|%;Hemoglobin|13.1|20.5|g/dL;MCV|62|74|fL;MCH|21.2|25.9|pg;MCHC|32.0|37.9|g/dL;RDW|13.6|21.7|%;% Reticulocytes|||%;Reticulocytes|10|110|K/µL;Reticulocyte Hemoglobin|22.3|29.6|pg;WBC|5.1|16.8|K/µL;% Neutrophils|||%;% Lymphocytes|||%;% Monocytes|||%;% Eosinophils|||%;% Basophils|||%;Neutrophils|2.95|11.64|K/µL;Lymphocytes|1.05|5.1|K/µL;Monocytes|0.16|1.12|K/µL;Eosinophils|0.06|1.23|K/µL;Basophils|0|0.1|K/µL;Platelets|148|484|K/µL;PDW|9.1|19.4|fL;MPV|8.7|13.2|fL;Plateletcrit|0.14|0.46|%", "임상화학": "Glucose|63|114|mg/dL;IDEXX SDMA|0|14|µg/dL;Creatinine|0.5|1.5|mg/dL;BUN|9|31|mg/dL;BUN:Creatinine Ratio|||;Phosphorus|2.5|6.1|mg/dL;Calcium|8.4|11.8|mg/dL;Sodium|142|152|mmol/L;Potassium|4.0|5.4|mmol/L;Na:K Ratio|28|37|;Chloride|108|119|mmol/L;Total Protein|5.5|7.5|g/dL;Albumin|2.7|3.9|g/dL;Globulin|2.4|4.0|g/dL;Albumin:Globulin Ratio|0.7|1.5|;ALT|18|121|U/L;AST|16|55|U/L;ALP|5|160|U/L;GGT|0|13|U/L;Bilirubin - Total|0.0|0.3|mg/dL;Cholesterol|131|345|mg/dL;Amylase|337|1469|U/L;Lipase|0|250|U/L;Hemolysis Index|||;Lipemia Index|||;Spec cPL|0|200|µg/L;IDEXX proBNP|0|900|pmol/L", "요분석": "Collection Method|||;Color|||;Clarity|||;Specific Gravity|1.030|1.098|;pH|6.0|7.5|;Urine Protein|||;Glucose|||;Ketones|||;Blood / Hemoglobin|||;Bilirubin|||;Urobilinogen|||;White Blood Cells|||HPF;Red Blood Cells|||HPF;Bacteria|||;Epithelial Cells|||;Mucus|||;Casts|||;Crystals|||;Additional Crystals|||", "내분비학": "Total T4|1.0|4.0|µg/dL;Urine Cortisol|||µg/dL;Urine Creatinine|||mg/dL;Urine Cortisol:Creatinine Ratio|||"};
+const templates=()=>{const o={};for(const n in BASE)o['tpl-'+n]={id:'tpl-'+n,title:n,items:BASE[n].split(';').map(x=>{const [name,lo,hi,unit]=x.split('|');return{name,lo,hi,unit}})};
+ for(const r of Object.values(db))if(r.type==='tpl'){if(r.del)delete o[r.id];else o[r.id]=r}return Object.values(o)};
+const ref=i=>(i.lo||i.hi?(i.lo||'')+' ~ '+(i.hi||''):'')+' '+(i.unit||'');
+function editExam(r){
+ const t=templates(),names=[...t.map(x=>x.title),'종합검사'],key=i=>(i.g||'')+'/'+i.name;
+ const fill=n=>(n==='종합검사'?t:t.filter(x=>x.title===n)).flatMap(x=>x.items.map(i=>({...i,g:x.title})));
+ if(r&&!names.includes(r.title))names.push(r.title);
+ const first=r?r.title:names[0],vals={};let cur=[];(r?r.items:[]).forEach(i=>vals[key(i)]=i.val);
+ const draw=n=>{cur=fill(n);
+  if(r&&n===r.title){const have=new Set(cur.map(key));cur=cur.map(i=>r.items.find(o=>key(o)===key(i))||i).concat(r.items.filter(o=>!have.has(key(o))))}
+  let g='';$('#xs').innerHTML=cur.map((i,k)=>(i.g&&i.g!==g?`<h2>${esc(g=i.g)}</h2>`:'')+`<div class="xr"><div>${esc(i.name)}<small>${esc(ref(i))}</small></div><input data-x="${k}" class="${flag({...i,val:vals[key(i)]||''})}" value="${esc(vals[key(i)])}" placeholder="결과값"></div>`).join('')};
+ form(field('date','날짜',r?r.date:today(),'text','readonly data-cal')+field('hos','병원',r&&r.hos,'text','autocomplete="off" placeholder="직접 입력하거나 아래에서 선택"')+'<div class="hlist" id="hl"></div>'+`<label>검사명<select name="title">${names.map(n=>`<option ${n===first?'selected':''}>${esc(n)}</option>`).join('')}</select></label><div id="xs"></div><label>메모<textarea name="memo">${esc(r&&r.memo)}</textarea></label>`,
+  v=>{const items=cur.map(i=>Object.fromEntries(Object.entries({...i,val:(vals[key(i)]||'').trim()}).filter(e=>e[1]))).filter(i=>i.val);
+   put({...v,items,type:'exam',id:r?r.id:'exam'+Date.now()})},r?()=>put({id:r.id,type:'exam',del:true}):null);
+ draw(first);hospInit();
+ $('#dlg [name=title]').onchange=e=>draw(e.target.value);
+ $('#xs').oninput=e=>{const i=cur[e.target.dataset.x];vals[key(i)]=e.target.value;e.target.className=flag({...i,val:e.target.value})};
+}
+const tline=(i={})=>`<div class="line tl">${[['name','항목'],['lo','최소'],['hi','최대'],['unit','단위']].map(([k,p])=>`<input data-k="${k}" placeholder="${p}" value="${esc(i[k])}">`).join('')}</div>`;
+function editTpl(id){
+ const t=templates(),c=t.find(x=>x.id===id);
+ form(`<h2>검사 양식 관리</h2><label>양식<select id="ts"><option value="">＋ 새 양식</option>${t.map(x=>`<option value="${esc(x.id)}" ${x===c?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>`+field('title','양식 이름',c&&c.title,'text','required')+`<div id="tls">${(c?c.items:[{}]).map(tline).join('')}</div><button type="button" class="ghost" id="ta">＋ 항목</button><small>항목 이름을 지우고 저장하면 그 항목은 삭제돼요.</small>`,
+  v=>{const items=[...document.querySelectorAll('.tl')].map(l=>Object.fromEntries([...l.children].map(i=>[i.dataset.k,i.value.trim()]))).filter(i=>i.name);
+   put({id:c?c.id:'tpl'+Date.now(),type:'tpl',title:v.title.trim(),items})},c?()=>put({id:c.id,type:'tpl',del:true}):null);
+ $('#ts').onchange=e=>{$('#dlg').close();editTpl(e.target.value)};
+ $('#ta').onclick=()=>$('#tls').insertAdjacentHTML('beforeend',tline());
+}
+function importFile(){const f=document.createElement('input');f.type='file';f.accept='.json';
+ f.onchange=async()=>{try{const d=JSON.parse(await f.files[0].text()).items;
+  for(const r of Object.values(d))if(!db[r.id]||confirm('이미 있는 기록이에요. 덮어쓸까요?'))put(r);alert('가져왔어요.')}catch(e){alert('파일을 읽지 못했어요.')}};
+ f.click()}
+
 /* 달력 */
 function calendar(input){
  const c=$('#cal'),base=new Date((input.value||today())+'T12:00');let y=base.getFullYear(),m=base.getMonth();
@@ -186,6 +229,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.add)edit(t.dataset.add);
  else edit(db[t.dataset.id].type,db[t.dataset.id]);
 });
+$('#view').addEventListener('click',e=>{if(e.target.id==='tm')editTpl('');if(e.target.id==='im')importFile()});
 $('#gear').onclick=()=>form('<h2>동기화 설정</h2>'+field('key','JSONBin Master Key',cfg.key,'password')+field('bin','Bin ID',cfg.bin),v=>{cfg={key:v.key.trim(),bin:v.bin.trim()};keep();sync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 render();sync();if(!cfg.key)$('#gear').click();
